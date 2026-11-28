@@ -5,6 +5,8 @@ import { checkPermissions } from "../utils/check-permissions.js";
 import { revokeAllRefreshTokens } from "../services/refresh-tokens.js";
 import { startSession } from "../utils/session.js";
 import { ROLES } from "../utils/roles.js";
+import Review from "../models/Review.js";
+import { recalculateProductRating } from "../services/product-rating.js";
 
 // For sensitive actions we do not trust the token (it can be 15 minutes old).
 // We ask the database who is calling, and check that this person is still an admin.
@@ -204,11 +206,16 @@ export async function deleteUser(req, res) {
     throw new ForbiddenError('Only the owner can delete admins');
   }
 
-  // 1. The account goes first, so nobody can log in with it any more
+  // 1. The account goes first, so nobody can log in with it anymore
   await target.deleteOne();
 
   // 2. Then everything that belonged to it
   await revokeAllRefreshTokens(target.id);
+
+  // The reviews of this user go too. Their products must get a new average rating.
+  const productIds = await Review.distinct('product', {user: target._id});
+  await Review.deleteMany({user: target._id});
+  await Promise.all(productIds.map(recalculateProductRating));
 
   res.status(200).json({ msg: 'User removed' });
 }

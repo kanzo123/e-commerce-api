@@ -171,3 +171,97 @@ Authorization: Bearer {{adminToken}}
 
 ### R25. The reviews of the deleted product -> 404 "Product not found"
 GET {{host}}/api/v1/products/{{reviewProductId}}/reviews
+
+# ---------------------------------------------------------------------------------------------
+# DELETING A USER ALSO DELETES THEIR REVIEWS (R26 onwards)
+# Needs adminToken (the owner) and managerToken (products.http S1 to S4).
+# ---------------------------------------------------------------------------------------------
+
+### R26. Register Dina, who will write a review and then be deleted -> 201 the first time, 409 if she already exists (both are fine)
+# @no-cookie-jar
+POST {{host}}/api/v1/auth/register
+Content-Type: application/json
+
+{
+  "name": "Dina Samir",
+  "email": "dina@example.com",
+  "password": "secret123"
+}
+
+### R27. Login as Dina -> 200, saves dinaId and dinaToken
+# @no-cookie-jar
+POST {{host}}/api/v1/auth/login
+Content-Type: application/json
+
+{
+  "email": "dina@example.com",
+  "password": "secret123"
+}
+
+> {%
+  client.global.set('dinaId', response.body.user.id)
+  client.global.set('dinaToken', response.body.accessToken)
+%}
+
+### R28. The manager creates a new product -> 201, saves cleanupProductId
+POST {{host}}/api/v1/products
+Authorization: Bearer {{managerToken}}
+Content-Type: application/json
+
+{
+  "name": "cleanup test lamp",
+  "price": 5000,
+  "description": "A lamp used only to test user deletion",
+  "category": "bedroom",
+  "company": "liddy",
+  "inventory": 3
+}
+
+> {%
+  client.global.set('cleanupProductId', response.body.product.id)
+%}
+
+### R29. Dina reviews the product with 5 stars -> 201
+POST {{host}}/api/v1/products/{{cleanupProductId}}/reviews
+Authorization: Bearer {{dinaToken}}
+Content-Type: application/json
+
+{ "rating": 5, "title": "Lovely", "comment": "Very nice light" }
+
+### R30. The admin reviews it with 3 stars -> 201
+POST {{host}}/api/v1/products/{{cleanupProductId}}/reviews
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "rating": 3, "title": "Okay", "comment": "Nothing special" }
+
+### R31. The product shows 5 and 3 -> 200, averageRating 4, numOfReviews 2
+GET {{host}}/api/v1/products/{{cleanupProductId}}
+
+### R32. The owner deletes Dina -> 200 "User removed"
+DELETE {{host}}/api/v1/users/{{dinaId}}
+Authorization: Bearer {{adminToken}}
+
+### R33. Dina's review is gone and the rating was recalculated -> 200, averageRating 3, numOfReviews 1
+GET {{host}}/api/v1/products/{{cleanupProductId}}
+
+### R34. The review list -> 200, one review (the admin's), total 1
+GET {{host}}/api/v1/products/{{cleanupProductId}}/reviews
+
+### R35. Dina's old token still has time left, but the account is gone -> 401 "Authentication invalid"
+GET {{host}}/api/v1/users/me
+Authorization: Bearer {{dinaToken}}
+
+### R36. Dina tries to log in -> 401 "Invalid credentials"
+# @no-cookie-jar
+POST {{host}}/api/v1/auth/login
+Content-Type: application/json
+
+{
+  "email": "dina@example.com",
+  "password": "secret123"
+}
+
+### R37. Clean up: the admin deletes the test product -> 200 "Product removed"
+DELETE {{host}}/api/v1/products/{{cleanupProductId}}
+Authorization: Bearer {{adminToken}}

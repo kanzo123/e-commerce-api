@@ -13,6 +13,20 @@ function isListOfColors(colors) {
   return Array.isArray(colors) && colors.length > 0 && colors.every(isColor);
 }
 
+// One product image. A small schema of its own, not a plain nested object.
+// With a plain nested object (what we had before), if we modified it to be
+// "src: { type: String, required: true }" that would make every product without
+// an image invalid.
+// With a sub-schema, "image" may be missing, but an image that exists must have
+// both values.
+const ImageSchema = new mongoose.Schema(
+  {
+    src: { type: String, required: true },
+    publicId: { type: String, required: true }, // Cloudinary needs this to delete the file later
+  },
+  { _id: false } // it is part of the product, so it needs no id of its own
+);
+
 const ProductSchema = new mongoose.Schema(
   {
     name: {
@@ -38,13 +52,10 @@ const ProductSchema = new mongoose.Schema(
       trim: true,
       maxlength: [1000, 'Description must be at most 1000 characters'],
     },
-    // Written only by the server (upload route). No default: no image means no value.
-    // image built this way is optional and with no default, so it will not be added to the product when calling
+    // Written only by the server (upload route). Optional, with no default.
+    // Since there's no default, it will not be added to the product when calling
     // create unlike fields that have default value
-    image: {
-      src: String,
-      publicId: String, // Cloudinary needs this to delete the file later
-    },
+    image: ImageSchema,
     category: {
       type: String,
       required: [true, 'Please provide product category'],

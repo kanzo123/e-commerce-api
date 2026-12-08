@@ -29,6 +29,9 @@ const ReviewSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
       required: true,
+      // deleteUser finds reviews by user alone. The {product, user} index below
+      // starts with product, so it cannot help that search. This one can.
+      index: true,
     },
     // Which product it is about. Comes from the URL, never from the request body.
     product: {

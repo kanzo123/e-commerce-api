@@ -262,6 +262,13 @@ Content-Type: application/json
   "password": "secret123"
 }
 
+### R36b. Dina's old token still has time left, but the account is gone, so she cannot write a review -> 401 "Authentication invalid"
+POST {{host}}/api/v1/products/{{cleanupProductId}}/reviews
+Authorization: Bearer {{dinaToken}}
+Content-Type: application/json
+
+{ "rating": 1, "title": "Ghost", "comment": "Written by a deleted account" }
+
 ### R37. Clean up: the admin deletes the test product -> 200 "Product removed"
 DELETE {{host}}/api/v1/products/{{cleanupProductId}}
 Authorization: Bearer {{adminToken}}

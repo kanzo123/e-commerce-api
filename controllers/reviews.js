@@ -47,29 +47,34 @@ export async function createReview(req, res) {
   res.status(201).json({ review: toReviewResponse(review) });
 }
 
-export async function getProductReviews(req, res) {
-  const productId = req.params.id;
-  const { page, limit, skip } = getPagination(req.query);
-
-  if (!(await Product.exists({ _id: productId }))) {
-    throw new NotFoundError('Product not found');
-  }
-
+// Reads one page of the reviews that fit the filter and builds the answer.
+async function getReviewPage(filter, { page, limit, skip }) {
   const [reviews, total] = await Promise.all([
-    Review.find({ product: productId })
+    Review.find(filter)
       .sort({ createdAt: -1, _id: -1 }) // newest first (_id breaks ties)
       .skip(skip)
       .limit(limit)
       .populate('user', 'name'),
-    Review.countDocuments({ product: productId }),
+    Review.countDocuments(filter),
   ]);
 
-  res.status(200).json({
+  return {
     reviews: reviews.map(toReviewResponse),
     count: reviews.length, // how many are on THIS page
     total,
     page,
     limit,
     totalPages: Math.ceil(total / limit),
-  });
+  };
+}
+
+export async function getProductReviews(req, res) {
+  const productId = req.params.id;
+  const pagination = getPagination(req.query); // a bad ?page= gives 400 before any database work
+
+  if (!(await Product.exists({_id: productId}))) {
+    throw new NotFoundError('Product not found');
+  }
+
+  res.status(200).json(await getReviewPage({product: productId}, pagination));
 }

@@ -3,6 +3,7 @@ import cookieParser from 'cookie-parser'
 import authRouter from './routes/auth.js'
 import userRouter from './routes/users.js'
 import productRouter from './routes/products.js'
+import reviewRouter from './routes/reviews.js'
 import notFoundMiddleware from "./middleware/not-found.js";
 import errorHandlerMiddleware from "./middleware/error-handler.js";
 
@@ -23,6 +24,7 @@ app.get('/', (req, res) => {
 app.use('/api/v1/auth', authRouter)
 app.use('/api/v1/users', userRouter)
 app.use('/api/v1/products', productRouter)
+app.use('/api/v1/reviews', reviewRouter)
 
 app.use(notFoundMiddleware)
 app.use(errorHandlerMiddleware)

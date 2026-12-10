@@ -272,3 +272,216 @@ Content-Type: application/json
 ### R37. Clean up: the admin deletes the test product -> 200 "Product removed"
 DELETE {{host}}/api/v1/products/{{cleanupProductId}}
 Authorization: Bearer {{adminToken}}
+
+
+
+# ---------------------------------------------------------------------------------------------
+# Part 5, checkpoint 2: list all reviews (staff), read one, edit, delete.
+# Needs the same setup as above (auth A then B, products S1 to S4). Run these from top to bottom.
+# Averages in this block: Sara 5, manager 3, admin 4 -> 4. Sara changes to 1 -> 2.7.
+# ---------------------------------------------------------------------------------------------
+
+### R38. Setup: the manager creates a product for the edit and delete tests -> 201, saves editProductId
+POST {{host}}/api/v1/products
+Authorization: Bearer {{managerToken}}
+Content-Type: application/json
+
+{
+  "name": "edit test lamp",
+  "price": 9000,
+  "description": "A lamp used only to test editing and deleting reviews",
+  "category": "office",
+  "company": "ikea",
+  "inventory": 5
+}
+
+> {%
+  client.global.set('editProductId', response.body.product.id)
+%}
+
+### R39. Sara writes a review (5 stars) -> 201, saves editSaraReviewId
+POST {{host}}/api/v1/products/{{editProductId}}/reviews
+Authorization: Bearer {{userToken}}
+Content-Type: application/json
+
+{ "rating": 5, "title": "Lovely lamp", "comment": "Warm light, easy to move" }
+
+> {%
+  client.global.set('editSaraReviewId', response.body.review.id)
+%}
+
+### R40. The manager writes a review (3 stars) -> 201, saves editManagerReviewId
+POST {{host}}/api/v1/products/{{editProductId}}/reviews
+Authorization: Bearer {{managerToken}}
+Content-Type: application/json
+
+{ "rating": 3, "title": "It is fine", "comment": "Does the job, nothing special" }
+
+> {%
+  client.global.set('editManagerReviewId', response.body.review.id)
+%}
+
+### R41. The admin writes a review (4 stars) -> 201, saves editAdminReviewId
+POST {{host}}/api/v1/products/{{editProductId}}/reviews
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "rating": 4, "title": "Good value", "comment": "Good light for the price" }
+
+> {%
+  client.global.set('editAdminReviewId', response.body.review.id)
+%}
+
+### R42. The product shows the average of 5, 3 and 4 -> 200, averageRating 4, numOfReviews 3
+GET {{host}}/api/v1/products/{{editProductId}}
+
+### R43. List ALL reviews with no token -> 401
+GET {{host}}/api/v1/reviews
+
+### R44. List ALL reviews as Sara (a normal user) -> 403 "You are not allowed to access this route"
+GET {{host}}/api/v1/reviews
+Authorization: Bearer {{userToken}}
+
+### R45. List ALL reviews as the manager, 2 per page -> 200, count 2, limit 2, newest first (the admin's review, then the manager's)
+GET {{host}}/api/v1/reviews?limit=2
+Authorization: Bearer {{managerToken}}
+
+### R46. Page 2 as the admin, 2 per page -> 200, the oldest review (Sara's) is on this page
+GET {{host}}/api/v1/reviews?limit=2&page=2
+Authorization: Bearer {{adminToken}}
+
+### R47. Page 0 -> 400 "page must be a whole number from 1 to 100000"
+GET {{host}}/api/v1/reviews?page=0
+Authorization: Bearer {{adminToken}}
+
+### R48. Read one review, no token needed -> 200, the writer has a name, no other fields leak
+GET {{host}}/api/v1/reviews/{{editSaraReviewId}}
+
+### R49. A review id that does not exist -> 404 "Review not found"
+GET {{host}}/api/v1/reviews/{{ghostId}}
+
+### R50. A broken id -> 400 "Invalid value for _id"
+GET {{host}}/api/v1/reviews/abc
+
+### R51. Edit with no token -> 401
+PATCH {{host}}/api/v1/reviews/{{editSaraReviewId}}
+Content-Type: application/json
+
+{ "title": "No token" }
+
+### R52. The manager edits Sara's review -> 403 "Only the writer can edit this review"
+PATCH {{host}}/api/v1/reviews/{{editSaraReviewId}}
+Authorization: Bearer {{managerToken}}
+Content-Type: application/json
+
+{ "title": "Changed by the manager" }
+
+### R53. The admin edits Sara's review -> 403 "Only the writer can edit this review"
+PATCH {{host}}/api/v1/reviews/{{editSaraReviewId}}
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "title": "Changed by the admin" }
+
+### R54. Sara sends nothing to change -> 400 "Please provide at least one of: rating, title, comment"
+PATCH {{host}}/api/v1/reviews/{{editSaraReviewId}}
+Authorization: Bearer {{userToken}}
+Content-Type: application/json
+
+{}
+
+### R55. Sara sends a rating of 6 -> 400 "Rating must be from 1 to 5"
+PATCH {{host}}/api/v1/reviews/{{editSaraReviewId}}
+Authorization: Bearer {{userToken}}
+Content-Type: application/json
+
+{ "rating": 6 }
+
+### R56. Sara sends a rating that is a word -> 400 "Invalid value for rating"
+PATCH {{host}}/api/v1/reviews/{{editSaraReviewId}}
+Authorization: Bearer {{userToken}}
+Content-Type: application/json
+
+{ "rating": "five" }
+
+### R57. Sara changes only the title. The body also tries to move the review to another writer and product -> 200, title changed, writer, product and rating stay the same
+PATCH {{host}}/api/v1/reviews/{{editSaraReviewId}}
+Authorization: Bearer {{userToken}}
+Content-Type: application/json
+
+{
+  "title": "Updated title",
+  "user": "{{adminId}}",
+  "product": "{{ghostId}}"
+}
+
+### R58. A title change does not touch the average -> 200, averageRating 4, numOfReviews 3
+GET {{host}}/api/v1/products/{{editProductId}}
+
+### R59. Sara changes her rating from 5 to 1 -> 200, rating 1
+PATCH {{host}}/api/v1/reviews/{{editSaraReviewId}}
+Authorization: Bearer {{userToken}}
+Content-Type: application/json
+
+{ "rating": 1 }
+
+### R60. The average is now (1 + 3 + 4) / 3 -> 200, averageRating 2.7, numOfReviews 3
+GET {{host}}/api/v1/products/{{editProductId}}
+
+### R61. Edit a review that does not exist -> 404 "Review not found"
+PATCH {{host}}/api/v1/reviews/{{ghostId}}
+Authorization: Bearer {{userToken}}
+Content-Type: application/json
+
+{ "title": "Nobody home" }
+
+### R62. Edit with a broken id -> 400 "Invalid value for _id"
+PATCH {{host}}/api/v1/reviews/abc
+Authorization: Bearer {{userToken}}
+Content-Type: application/json
+
+{ "title": "Broken id" }
+
+### R63. Delete with no token -> 401
+DELETE {{host}}/api/v1/reviews/{{editManagerReviewId}}
+
+### R64. Sara deletes the manager's review -> 403 "You are not allowed to access this resource"
+DELETE {{host}}/api/v1/reviews/{{editManagerReviewId}}
+Authorization: Bearer {{userToken}}
+
+### R65. The manager deletes Sara's review (staff can read every review, but not delete) -> 403 "You are not allowed to access this resource"
+DELETE {{host}}/api/v1/reviews/{{editSaraReviewId}}
+Authorization: Bearer {{managerToken}}
+
+### R66. Sara deletes her own review -> 200 "Review removed"
+DELETE {{host}}/api/v1/reviews/{{editSaraReviewId}}
+Authorization: Bearer {{userToken}}
+
+### R67. The average is now (3 + 4) / 2 -> 200, averageRating 3.5, numOfReviews 2
+GET {{host}}/api/v1/products/{{editProductId}}
+
+### R68. Sara deletes the same review again -> 404 "Review not found"
+DELETE {{host}}/api/v1/reviews/{{editSaraReviewId}}
+Authorization: Bearer {{userToken}}
+
+### R69. The admin deletes the manager's review (the admin is not the writer) -> 200 "Review removed"
+DELETE {{host}}/api/v1/reviews/{{editManagerReviewId}}
+Authorization: Bearer {{adminToken}}
+
+### R70. Only the admin's own review is left -> 200, averageRating 4, numOfReviews 1
+GET {{host}}/api/v1/products/{{editProductId}}
+
+### R71. The admin deletes the last review of the product -> 200 "Review removed"
+DELETE {{host}}/api/v1/reviews/{{editAdminReviewId}}
+Authorization: Bearer {{adminToken}}
+
+### R72. A product with no reviews goes back to 0 -> 200, averageRating 0, numOfReviews 0
+GET {{host}}/api/v1/products/{{editProductId}}
+
+### R73. Delete with a broken id -> 400 "Invalid value for _id"
+DELETE {{host}}/api/v1/reviews/abc
+Authorization: Bearer {{adminToken}}
+
+### R74. Clean up: the admin deletes the test product -> 200 "Product removed"
+DELETE {{host}}/api/v1/products/{{editProductId}}
+Authorization: Bearer {{adminToken}}

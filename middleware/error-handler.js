@@ -13,7 +13,11 @@ export default function errorHandler(err, req, res, next) {
     msg = err.message
   } else if (err.name === 'ValidationError') {
     statusCode = StatusCodes.BAD_REQUEST
-    msg = Object.values(err.errors).map((item) => item.message).join(', ');
+    msg = Object.values(err.errors)
+      // A wrong type (text where a number is expected) gives a long Mongoose text with the
+      // model name inside. The client only needs to know which field is wrong.
+      .map((item) => (item.name === 'CastError' ? `Invalid value for ${item.path}` : item.message))
+      .join(', ');
   } else if (err.name === 'CastError') {
     statusCode = StatusCodes.BAD_REQUEST
     msg = `Invalid value for ${err.path}`
